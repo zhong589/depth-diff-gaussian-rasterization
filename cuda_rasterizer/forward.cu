@@ -71,7 +71,7 @@ __device__ glm::vec3 computeColorFromSH(int idx, int deg, int max_coeffs, const 
 }
 
 // Forward version of 2D covariance matrix computation
-__device__ float3 computeCov2D(const float3& mean, float focal_x, float focal_y, float tan_fovx, float tan_fovy, const float* cov3D, const float* viewmatrix)
+__device__ float3 computeCov2D(const float3& mean, float focal_x, float focal_y, float tan_fovx, float tan_fovy, const float* cov3D, const float* viewmatrix,bool is_fisheye,const float* fisheye_coeffs)
 {
 	// The following models the steps outlined by equations 29
 	// and 31 in "EWA Splatting" (Zwicker et al., 2002). 
@@ -86,10 +86,107 @@ __device__ float3 computeCov2D(const float3& mean, float focal_x, float focal_y,
 	t.x = min(limx, max(-limx, txtz)) * t.z;
 	t.y = min(limy, max(-limy, tytz)) * t.z;
 
-	glm::mat3 J = glm::mat3(
-		focal_x / t.z, 0.0f, -(focal_x * t.x) / (t.z * t.z),
-		0.0f, focal_y / t.z, -(focal_y * t.y) / (t.z * t.z),
-		0, 0, 0);
+	/////////////////////////////////////////////////////////
+	//modify by zrj@2026.1.22
+	// Jacobian
+	glm::mat3 J;
+	// if (is_fisheye) // fisheye
+	// {
+	// 	float eps = 0.0000001f;
+	// 	float x2 = t.x * t.x + eps;
+	// 	float y2 = t.y * t.y;
+	// 	float xy = t.x * t.y;
+	// 	float x2y2 = x2 + y2 ;
+	// 	float len_xy = length(glm::vec2({t.x, t.y})) + eps;
+	// 	float x2y2z2_inv = 1.f / (x2y2 + t.z * t.z);
+
+	// 	float b = glm::atan(len_xy, t.z) / len_xy / x2y2;
+	// 	float a = t.z * x2y2z2_inv / (x2y2);
+	// 	J = glm::mat3(
+	// 		focal_x * (x2 * a + y2 * b), focal_x * xy * (a - b),    - focal_x * t.x * x2y2z2_inv,
+	// 		focal_y * xy  * (a - b),    focal_y * (y2 * a + x2 * b), - focal_y * t.y * x2y2z2_inv,
+	// 		0, 0, 0
+	// 	);
+	// }
+	if (is_fisheye){
+		float eps = 1e-6f;
+
+		float x = t.x;
+		float y = t.y;
+		float z = t.z;
+
+		float r2 = x*x + y*y + eps;
+		float r  = sqrtf(r2);
+
+		// theta
+		float theta = (2.0f / M_PI) * atanf(r / z);
+
+		// distortion coeffs
+		float p0 = fisheye_coeffs[0];
+		float p1 = fisheye_coeffs[1];
+		float p2 = fisheye_coeffs[2];
+		float p3 = fisheye_coeffs[3];
+		float p4 = fisheye_coeffs[4];
+
+		float theta2 = theta * theta;
+		float theta3 = theta2 * theta;
+		float theta4 = theta3 * theta;
+
+		float rho =
+			p0
+			+ p1 * theta
+			+ p2 * theta2
+			+ p3 * theta3
+			+ p4 * theta4;
+
+		// d rho / d theta
+		float drho_dtheta =
+			p1
+			+ 2.f * p2 * theta
+			+ 3.f * p3 * theta2
+			+ 4.f * p4 * theta3;
+
+		// d theta / d r, z
+		float inv = 1.f / (r2 + z*z);
+		float dtheta_dr = (2.0f / M_PI) * z * inv;
+		float dtheta_dz = -(2.0f / M_PI) * r * inv;
+
+		float drho_dr = drho_dtheta * dtheta_dr;
+		float drho_dz = drho_dtheta * dtheta_dz;
+
+		// common terms
+		float xr = x / r;
+		float yr = y / r;
+		float inv_r = 1.f / r;
+
+		// du/dx, du/dy, du/dz
+		float du_dx = focal_x * (drho_dr * xr * xr + rho * (1.f/r - x*x/(r2*r)));
+		float du_dy = focal_x * (drho_dr * xr * yr - rho * (x*y)/(r2*r));
+		float du_dz = focal_x * (drho_dz * xr);
+
+		// dv/dx, dv/dy, dv/dz
+		float dv_dx = focal_y * (drho_dr * yr * xr - rho * (x*y)/(r2*r));
+		float dv_dy = focal_y * (drho_dr * yr * yr + rho * (1.f/r - y*y/(r2*r)));
+		float dv_dz = focal_y * (drho_dz * yr);
+
+		J = glm::mat3(
+			du_dx, du_dy, du_dz,
+			dv_dx, dv_dy, dv_dz,
+			0,     0,     0
+    );}
+	else
+	{
+		J = glm::mat3(
+			focal_x / t.z, 0.0f, -(focal_x * t.x) / (t.z * t.z),
+			0.0f, focal_y / t.z, -(focal_y * t.y) / (t.z * t.z),
+			0, 0, 0);
+	}
+	// glm::mat3 J = glm::mat3(
+	// 	focal_x / t.z, 0.0f, -(focal_x * t.x) / (t.z * t.z),
+	// 	0.0f, focal_y / t.z, -(focal_y * t.y) / (t.z * t.z),
+	// 	0, 0, 0);
+	/////////////////////////////////////////////////////////
+
 
 	glm::mat3 W = glm::mat3(
 		viewmatrix[0], viewmatrix[4], viewmatrix[8],
@@ -177,6 +274,12 @@ __global__ void preprocessCUDA(int P, int D, int M,
 	float4* conic_opacity,
 	const dim3 grid,
 	uint32_t* tiles_touched,
+	////////////////////////////
+	//add by zrj@2026.1.2
+	bool is_fisheye,
+	const float* fisheye_coeffs,
+	float cx,float cy,
+	///////////////////////////
 	bool prefiltered)
 {
 	auto idx = cg::this_grid().thread_rank();
@@ -195,9 +298,97 @@ __global__ void preprocessCUDA(int P, int D, int M,
 
 	// Transform point by projecting
 	float3 p_orig = { orig_points[3 * idx], orig_points[3 * idx + 1], orig_points[3 * idx + 2] };
-	float4 p_hom = transformPoint4x4(p_orig, projmatrix);
-	float p_w = 1.0f / (p_hom.w + 0.0000001f);
-	float3 p_proj = { p_hom.x * p_w, p_hom.y * p_w, p_hom.z * p_w };
+
+	/////////////////////////////////////////////////////////
+	//modify by zrj@2026.1.22
+	// manual projection matrix
+	float3 p_proj;
+	if (is_fisheye) // panorama
+	{
+		// float xy_len = glm::length(glm::vec2({p_view.x, p_view.y})) + 0.000001f;
+		// float theta = glm::atan(xy_len, p_view.z + 0.0000001f);
+		// if (abs(theta) > 3.14 * 0.403)
+		// 	return; 
+		// p_proj.x = 2 * p_view.x * focal_x * theta / (xy_len * W);
+		// p_proj.y = 2 * p_view.y * focal_y * theta / (xy_len * H);
+		// p_proj.z = 0;
+		/////////////////////////////////////////////////
+		// ==========================
+		// Fisheye → NDC projection
+		// ==========================
+		float eps = 1e-6f;
+
+		// camera space
+		float x = p_view.x;
+		float y = p_view.y;
+		float z = p_view.z;
+
+		// ---------- 1. 剔除背后点 ----------
+		// if (z <= 0.0f)
+		// 	return;
+
+		// ---------- 2. 极坐标 ----------
+		float r = sqrtf(x * x + y * y) + eps;
+		float theta = 2.0/3.1415926*atanf(r / z);
+
+		// ---------- 3. 鱼眼畸变模型（θ → ρ） ----------
+		float p0 = fisheye_coeffs[0];
+		float p1 = fisheye_coeffs[1];
+		float p2 = fisheye_coeffs[2];
+		float p3 = fisheye_coeffs[3];
+		float p4 = fisheye_coeffs[4];
+
+		// if (idx == 0)  // 只让线程0打印
+		// {
+		// 	printf("p0=%f\n", p0);
+		// 	printf("p1=%f\n", p1);
+		// 	printf("p2=%f\n", p2);
+		// 	printf("p3=%f\n", p3);
+		// 	printf("p4=%f\n", p4);
+		// }
+
+		float theta2 = theta * theta;
+		float theta3 = theta2 * theta;
+		float theta4 = theta3 * theta;
+
+		float rho = p0
+				+ p1 * theta
+				+ p2 * theta2
+				+ p3 * theta3
+				+ p4 * theta4;
+
+		// ---------- 4. 畸变后的归一化方向 ----------
+		float x_distorted = rho * (x / r);
+		float y_distorted = rho * (y / r);
+
+		//---------- 4. 直接映射到像素坐标系 ----------
+		// if (idx == 0)  // 只让线程0打印
+		// {
+		// 	printf("cx=%f\n", cx);
+		// 	printf("cy=%f\n", cy);
+		// }
+		p_proj.x = (focal_x * x_distorted) + cx;
+		p_proj.y = (focal_y * y_distorted) + cy;
+		p_proj.z = 0.0f;
+		// // ---------- 5. 直接映射到 NDC ----------
+		// p_proj.x = (focal_x * x_distorted) / (0.5f * W);
+		// p_proj.y = (focal_y * y_distorted) / (0.5f * H);
+		// p_proj.z = 0.0f;
+
+
+	}
+	else
+	{
+		float4 p_hom = transformPoint4x4(p_orig, projmatrix);
+		float p_w = 1.0f / (p_hom.w + 0.0000001f);
+		p_proj = { p_hom.x * p_w, p_hom.y * p_w, p_hom.z * p_w };
+	}
+
+	// float4 p_hom = transformPoint4x4(p_orig, projmatrix);
+	// float p_w = 1.0f / (p_hom.w + 0.0000001f);
+	// float3 p_proj = { p_hom.x * p_w, p_hom.y * p_w, p_hom.z * p_w };
+	/////////////////////////////////////////////////////////
+
 
 	// If 3D covariance matrix is precomputed, use it, otherwise compute
 	// from scaling and rotation parameters. 
@@ -213,7 +404,13 @@ __global__ void preprocessCUDA(int P, int D, int M,
 	}
 
 	// Compute 2D screen-space covariance matrix
-	float3 cov = computeCov2D(p_orig, focal_x, focal_y, tan_fovx, tan_fovy, cov3D, viewmatrix);
+
+	/////////////////////////////////////////////////////////
+	// modify by zrj@2026.1.22
+	float3 cov = computeCov2D(p_orig, focal_x, focal_y, tan_fovx, tan_fovy, cov3D, viewmatrix,is_fisheye,fisheye_coeffs);
+	//float3 cov = computeCov2D(p_orig, focal_x, focal_y, tan_fovx, tan_fovy, cov3D, viewmatrix);
+	/////////////////////////////////////////////////////////
+
 
 	// Invert covariance (EWA algorithm)
 	float det = (cov.x * cov.z - cov.y * cov.y);
@@ -230,7 +427,14 @@ __global__ void preprocessCUDA(int P, int D, int M,
 	float lambda1 = mid + sqrt(max(0.1f, mid * mid - det));
 	float lambda2 = mid - sqrt(max(0.1f, mid * mid - det));
 	float my_radius = ceil(3.f * sqrt(max(lambda1, lambda2)));
-	float2 point_image = { ndc2Pix(p_proj.x, W), ndc2Pix(p_proj.y, H) };
+
+	if (is_fisheye) {
+		float2 point_image = { p_proj.x, p_proj.y };
+	}
+	else{
+		float2 point_image = { ndc2Pix(p_proj.x, W), ndc2Pix(p_proj.y, H) };
+	}
+	
 	uint2 rect_min, rect_max;
 	getRect(point_image, my_radius, rect_min, rect_max, grid);
 	if ((rect_max.x - rect_min.x) * (rect_max.y - rect_min.y) == 0)
@@ -432,6 +636,12 @@ void FORWARD::preprocess(int P, int D, int M,
 	float4* conic_opacity,
 	const dim3 grid,
 	uint32_t* tiles_touched,
+	///////////////////////////////
+	//add by zrj@2026.1.22
+	const bool is_fisheye,
+	const float* fisheye_coeffs,
+	float cx,float cy,
+	////////////////////////////////
 	bool prefiltered)
 {
 	preprocessCUDA<NUM_CHANNELS> << <(P + 255) / 256, 256 >> > (
@@ -459,6 +669,12 @@ void FORWARD::preprocess(int P, int D, int M,
 		conic_opacity,
 		grid,
 		tiles_touched,
+		///////////////////////////////
+		//add by zrj@2026.1.22
+		is_fisheye,
+		fisheye_coeffs,
+		cx,cy,
+		///////////////////////////////
 		prefiltered
 		);
 }

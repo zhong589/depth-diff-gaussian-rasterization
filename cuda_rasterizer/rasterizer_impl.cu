@@ -26,9 +26,11 @@
 #include <cooperative_groups/reduce.h>
 namespace cg = cooperative_groups;
 
+#include <torch/extension.h>
 #include "auxiliary.h"
 #include "forward.h"
 #include "backward.h"
+
 
 // Helper function to find the next-highest bit of the MSB
 // on the CPU.
@@ -217,6 +219,13 @@ int CudaRasterizer::Rasterizer::forward(
 	const bool prefiltered,
 	float* out_color,
 	float* out_depth,
+	/////////////////////////////
+	//add by zrj@2026.1.26
+	const bool is_fisheye,
+	const float* fisheye_coeffs,
+	const float cx,
+	const float cy,
+	///////////////////////////////
 	int* radii,
 	bool debug)
 {
@@ -270,6 +279,12 @@ int CudaRasterizer::Rasterizer::forward(
 		geomState.conic_opacity,
 		tile_grid,
 		geomState.tiles_touched,
+		///////////////////////////////
+		//add by zrj@2026.1.22
+		is_fisheye,
+		fisheye_coeffs,
+		cx,cy,
+		///////////////////////////////
 		prefiltered
 	), debug)
 
@@ -370,6 +385,10 @@ void CudaRasterizer::Rasterizer::backward(
 	float* dL_dsh,
 	float* dL_dscale,
 	float* dL_drot,
+	const bool is_fisheye,
+	const float* fisheye_coeffs,
+	const float cx,
+	const float cy,
 	bool debug)
 {
 	GeometryState geomState = GeometryState::fromChunk(geom_buffer, P);
@@ -430,6 +449,7 @@ void CudaRasterizer::Rasterizer::backward(
 		focal_x, focal_y,
 		tan_fovx, tan_fovy,
 		(glm::vec3*)campos,
+		width, height,
 		(float3*)dL_dmean2D,
 		dL_dconic,
 		(glm::vec3*)dL_dmean3D,
@@ -437,5 +457,12 @@ void CudaRasterizer::Rasterizer::backward(
 		dL_dcov3D,
 		dL_dsh,
 		(glm::vec3*)dL_dscale,
-		(glm::vec4*)dL_drot), debug)
+		(glm::vec4*)dL_drot,
+		///////////////////////////////
+		//add by zrj@2026.1.22
+		is_fisheye,
+		fisheye_coeffs,
+		cx,cy
+		///////////////////////////////
+		), debug)
 }

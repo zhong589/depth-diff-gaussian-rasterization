@@ -76,6 +76,13 @@ class _RasterizeGaussians(torch.autograd.Function):
             raster_settings.sh_degree,
             raster_settings.campos,
             raster_settings.prefiltered,
+            ######################################3
+            #add by zrj@2026.1.22
+            raster_settings.is_fisheye,
+            raster_settings.fisheye_coeffs,
+            raster_settings.cx,
+            raster_settings.cy,
+            #########################################3
             raster_settings.debug
         )
 
@@ -127,6 +134,12 @@ class _RasterizeGaussians(torch.autograd.Function):
                 num_rendered,
                 binningBuffer,
                 imgBuffer,
+                ######################################3
+                #add by zrj@2026.1.22
+                raster_settings.is_fisheye,
+                raster_settings.fisheye_coeffs,
+                raster_settings.cx,
+                raster_settings.cy,
                 raster_settings.debug)
 
         # Compute gradients for relevant tensors by invoking backward method
@@ -167,6 +180,13 @@ class GaussianRasterizationSettings(NamedTuple):
     sh_degree : int
     campos : torch.Tensor
     prefiltered : bool
+    ######################################3
+    #add by zrj@2026.1.22
+    is_fisheye : bool
+    fisheye_coeffs : torch.Tensor
+    cx : float
+    cy : float
+    ######################################
     debug : bool
 
 class GaussianRasterizer(nn.Module):

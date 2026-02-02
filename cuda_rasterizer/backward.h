@@ -54,6 +54,10 @@ namespace BACKWARD
 		const float focal_x, float focal_y,
 		const float tan_fovx, float tan_fovy,
 		const glm::vec3* campos,
+		/////////////////////////
+		//add by zrj@2026.1.26
+		const int W,int H,
+		////////////////////////
 		const float3* dL_dmean2D,
 		const float* dL_dconics,
 		glm::vec3* dL_dmeans,
@@ -61,7 +65,14 @@ namespace BACKWARD
 		float* dL_dcov3D,
 		float* dL_dsh,
 		glm::vec3* dL_dscale,
-		glm::vec4* dL_drot);
+		glm::vec4* dL_drot,
+		/////////////////////////
+		//add by zrj@2026.1.26
+		const bool is_fisheye,
+		const float* fisheye_coeffs,
+		const float cx,float cy
+		////////////////////////
+		);
 }
 
 #endif

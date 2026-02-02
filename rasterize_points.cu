@@ -52,6 +52,13 @@ RasterizeGaussiansCUDA(
 	const int degree,
 	const torch::Tensor& campos,
 	const bool prefiltered,
+	////////////////////////////////////////////
+	//add by zrj@2026.1.22
+	const bool is_fisheye,
+	const torch::Tensor& fisheye_coeffs,
+	const float cx,
+	const float cy,
+	////////////////////////////////////////////
 	const bool debug)
 {
   if (means3D.ndimension() != 2 || means3D.size(1) != 3) {
@@ -110,6 +117,12 @@ RasterizeGaussiansCUDA(
 		prefiltered,
 		out_color.contiguous().data<float>(),
 		out_depth.contiguous().data<float>(),
+		////////////////////////////////////////////
+		//add by zrj@2026.1.22
+		is_fisheye,
+		fisheye_coeffs.contiguous().data_ptr<float>(),
+		cx,cy,
+		////////////////////////////////////////////
 		radii.contiguous().data<int>(),
 		debug);
   }
@@ -139,6 +152,13 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Te
 	const int R,
 	const torch::Tensor& binningBuffer,
 	const torch::Tensor& imageBuffer,
+	////////////////////////////////////////////
+	//add by zrj@2026.1.22
+	const bool is_fisheye,
+	const torch::Tensor& fisheye_coeffs,
+	const float cx,
+	const float cy,
+	////////////////////////////////////////////
 	const bool debug) 
 {
   const int P = means3D.size(0);
@@ -193,6 +213,12 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Te
 	  dL_dsh.contiguous().data<float>(),
 	  dL_dscales.contiguous().data<float>(),
 	  dL_drotations.contiguous().data<float>(),
+	  ////////////////////////////////////////////
+	  //add by zrj@2026.1.22
+	  is_fisheye,
+	  fisheye_coeffs.contiguous().data<float>(),
+	  cx,cy,
+	  ////////////////////////////////////////////
 	  debug);
   }
 

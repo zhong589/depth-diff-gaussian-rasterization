@@ -45,7 +45,14 @@ namespace FORWARD
 		float4* conic_opacity,
 		const dim3 grid,
 		uint32_t* tiles_touched,
-		bool prefiltered);
+		///////////////////////////////
+		//add by zrj@2026.1.22
+		const bool is_fisheye,
+		const float* fisheye_coeffs,
+		float cx,float cy,
+		////////////////////////////////
+		bool prefiltered
+	);
 
 	// Main rasterization method.
 	void render(

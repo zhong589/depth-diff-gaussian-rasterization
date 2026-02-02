@@ -50,6 +50,13 @@ namespace CudaRasterizer
 			const bool prefiltered,
 			float* out_color,
 			float* out_depth,
+			////////////////////////////////////////////
+			//add by zrj@2026.1.22
+			const bool is_fisheye,
+			const float* fisheye_coeffs,
+			const float cx,
+			const float cy,
+			////////////////////////////////////////////
 			int* radii = nullptr,
 			bool debug = false);
 
@@ -83,6 +90,13 @@ namespace CudaRasterizer
 			float* dL_dsh,
 			float* dL_dscale,
 			float* dL_drot,
+			////////////////////////////////////////////
+			//add by zrj@2026.1.22
+			const bool is_fisheye,
+			const float* fisheye_coeffs,
+			const float cx,
+			const float cy,
+			////////////////////////////////////////////
 			bool debug);
 	};
 };

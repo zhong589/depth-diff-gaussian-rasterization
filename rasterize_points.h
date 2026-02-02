@@ -35,6 +35,13 @@ RasterizeGaussiansCUDA(
 	const int degree,
 	const torch::Tensor& campos,
 	const bool prefiltered,
+	////////////////////////////////////////////
+	//add by zrj@2026.1.22
+	const bool is_fisheye,
+	const torch::Tensor& fisheye_coeffs,
+	const float cx,
+	const float cy,
+	////////////////////////////////////////////
 	const bool debug);
 
 std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor>
@@ -52,7 +59,7 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Te
 	const float tan_fovx, 
 	const float tan_fovy,
     const torch::Tensor& dL_dout_color,
-        const torch::Tensor& dL_dout_depth,
+    const torch::Tensor& dL_dout_depth,
 	const torch::Tensor& sh,
 	const int degree,
 	const torch::Tensor& campos,
@@ -60,6 +67,13 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Te
 	const int R,
 	const torch::Tensor& binningBuffer,
 	const torch::Tensor& imageBuffer,
+	////////////////////////////////////////////
+	//add by zrj@2026.1.22
+	const bool is_fisheye,
+	const torch::Tensor& fisheye_coeffs,
+	const float cx,
+	const float cy,
+	////////////////////////////////////////////
 	const bool debug);
 		
 torch::Tensor markVisible(
